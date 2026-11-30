@@ -1,0 +1,91 @@
+name: Build and delivery
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: orm_course_test
+          POSTGRES_USER: orm_test
+          POSTGRES_PASSWORD: ci-ephemeral-password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U orm_test -d orm_course_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Check tracked source whitespace
+        run: |
+          empty_tree=$(git hash-object -w -t tree /dev/null)
+          git -c core.whitespace=trailing-space,space-before-tab,cr-at-eol diff --check "$empty_tree" HEAD -- ':!mvnw' ':!mvnw.cmd'
+      - name: Test with H2 and check Java compiler warnings
+        run: ./mvnw -B verify
+      - name: Run the same suite on PostgreSQL
+        run: ./mvnw -B test
+        env:
+          TEST_DB_URL: jdbc:postgresql://localhost:5432/orm_course_test
+          TEST_DB_USER: orm_test
+          TEST_DB_PASSWORD: ci-ephemeral-password
+      - uses: actions/upload-artifact@v6
+        with:
+          name: orm-course
+          path: target/orm-course-*.jar
+          if-no-files-found: error
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run the demo and verify its HTTP API
+        run: |
+          APP_PORT=18080 ./scripts/dev-up.sh
+          APP_PORT=18080 ./scripts/smoke.sh
+      - name: Print container logs on failure
+        if: failure()
+        run: docker compose logs
+      - name: Remove CI containers
+        if: always()
+        run: docker compose down --volumes
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify, compose]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Publish OCI image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --tag "$image" .
+          docker push "$image"
