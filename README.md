@@ -123,16 +123,3 @@ rm "$cookies"
 ```bash
 ./mvnw verify
 ```
-
-Команда запускает юнит-тесты, интеграционные тесты REST и ORM, собирает исполняемый JAR и проверяет предупреждения компилятора. Maven Wrapper скачивает Maven 3.9.13 при первом запуске. С установленным Maven 3.9.x доступна команда `mvn verify`.
-
-Для прогона тех же тестов на PostgreSQL подготовьте отдельную тестовую БД и укажите её параметры в окружении.
-
-```bash
-TEST_DB_URL=jdbc:postgresql://localhost:5432/orm_course_test \
-TEST_DB_USER=orm_test TEST_DB_PASSWORD="$DB_TEST_PASSWORD" ./mvnw test
-```
-
-GitHub Actions запускает проверки на H2 и PostgreSQL проверяет пробелы и отступы в исходниках и запускает Docker Compose с HTTP-проверкой. После успешных проверок тега `v*` workflow публикует образ в GitHub Container Registry.
-
-[Отчёт о проверке](docs/verification.md).
