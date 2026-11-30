@@ -1,0 +1,39 @@
+spring:
+  profiles:
+    default: dev
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_batch_fetch_size: 32
+  liquibase:
+    change-log: classpath:db/changelog/schema.sql
+  mvc:
+    problemdetails:
+      enabled: true
+  jackson:
+    parser:
+      strict-duplicate-detection: true
+    deserialization:
+      fail-on-unknown-properties: true
+      accept-float-as-int: false
+      fail-on-numbers-for-enums: true
+server:
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        same-site: lax
+        secure: ${SESSION_SECURE:false}
+  error:
+    include-message: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  health:
+    mail:
+      enabled: false
